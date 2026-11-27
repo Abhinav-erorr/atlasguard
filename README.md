@@ -1,9 +1,17 @@
 # AtlasGuard
 
-AtlasGuard is a Python 3.12 FastAPI service with an initial schema registry. It
-accepts validated OpenAPI and JSON Schema documents, stores immutable versions
-in PostgreSQL, and serves the latest or a selected version. Schema diffing,
-lineage, impact analysis, AI, authentication, and integrations remain deferred.
+AtlasGuard is an AI-powered data-contract and change-impact platform in
+development. It aims to help teams register and evolve API and data contracts,
+understand downstream effects of changes, and use AI to explain those changes.
+
+## Project status
+
+**Implemented:** a Python 3.12 FastAPI foundation and a PostgreSQL-backed schema
+registry that validates and versions OpenAPI and JSON Schema documents.
+
+**Planned:** schema diffing, lineage graphs, change-impact analysis, and AI-
+generated explanations. AI capabilities and the broader impact-analysis
+workflow are not implemented yet.
 
 ## Local setup
 
