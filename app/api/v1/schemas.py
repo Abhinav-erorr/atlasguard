@@ -1,0 +1,87 @@
+"""Schema registry API endpoints."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from jsonschema.exceptions import SchemaError
+from openapi_spec_validator.exceptions import OpenAPISpecValidatorError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_db_session
+from app.schemas.registry import SchemaRegistration, SchemaVersionRead, SchemaVersionSummary
+from app.services.schemas import (
+    get_schema_version,
+    list_latest_schemas,
+    list_schema_versions,
+    register_schema,
+    validate_schema_document,
+)
+
+router = APIRouter(prefix="/schemas", tags=["schemas"])
+DatabaseSession = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+@router.post("", response_model=SchemaVersionRead, status_code=201)
+async def create_schema(
+    registration: SchemaRegistration,
+    session: DatabaseSession,
+) -> SchemaVersionRead:
+    """Validate and register a new version of a schema document."""
+
+    try:
+        validate_schema_document(registration.schema_type, registration.document)
+    except (OpenAPISpecValidatorError, SchemaError) as exc:
+        raise HTTPException(status_code=422, detail="Schema document is invalid.") from exc
+    return SchemaVersionRead.model_validate(await register_schema(session, registration))
+
+
+@router.get("", response_model=list[SchemaVersionSummary])
+async def get_schemas(
+    session: DatabaseSession,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[SchemaVersionSummary]:
+    """List the latest version of each registered schema."""
+
+    records = await list_latest_schemas(session, offset=offset, limit=limit)
+    return [SchemaVersionSummary.model_validate(record) for record in records]
+
+
+@router.get("/{name}/versions", response_model=list[SchemaVersionSummary])
+async def get_schema_versions(
+    name: str,
+    session: DatabaseSession,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[SchemaVersionSummary]:
+    """List versions of a schema, newest first."""
+
+    records = await list_schema_versions(session, name, offset=offset, limit=limit)
+    return [SchemaVersionSummary.model_validate(record) for record in records]
+
+
+@router.get("/{name}/versions/{version}", response_model=SchemaVersionRead)
+async def get_schema_version_detail(
+    name: str,
+    version: int,
+    session: DatabaseSession,
+) -> SchemaVersionRead:
+    """Fetch one immutable schema version and its content."""
+
+    record = await get_schema_version(session, name, version)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Schema version not found.")
+    return SchemaVersionRead.model_validate(record)
+
+
+@router.get("/{name}", response_model=SchemaVersionRead)
+async def get_latest_schema(
+    name: str,
+    session: DatabaseSession,
+) -> SchemaVersionRead:
+    """Fetch the latest version and content for a schema name."""
+
+    record = await get_schema_version(session, name)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Schema not found.")
+    return SchemaVersionRead.model_validate(record)

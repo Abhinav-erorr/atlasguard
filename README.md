@@ -1,39 +1,46 @@
 # AtlasGuard
 
-AtlasGuard is a Python 3.12 FastAPI service. This repository currently contains
-only the service foundation; data storage, AI, authentication, and lineage
-features are intentionally out of scope.
+AtlasGuard is a Python 3.12 FastAPI service with an initial schema registry. It
+accepts validated OpenAPI and JSON Schema documents, stores immutable versions
+in PostgreSQL, and serves the latest or a selected version. Schema diffing,
+lineage, impact analysis, AI, authentication, and integrations remain deferred.
 
 ## Local setup
 
-Create a virtual environment and install the development dependencies:
+Create a virtual environment and install development dependencies:
 
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Run the development server:
+Start PostgreSQL and configure its async SQLAlchemy URL (or set it in `.env`):
 
-```bash
+```powershell
+$env:ATLASGUARD_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/atlasguard"
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The service is available at `http://127.0.0.1:8000`. Check `/health` or
-`/api/v1/health`.
+The service is available at `http://127.0.0.1:8000`. Health checks are at
+`/health` and `/api/v1/health`.
 
-## Configuration
+## Schema registry API
 
-Settings are read from environment variables with the `ATLASGUARD_` prefix.
-For example, `ATLASGUARD_ENVIRONMENT=staging` sets the runtime environment.
-An optional `.env` file is also supported.
+- `POST /api/v1/schemas` validates a document and creates its next version. The
+  request includes `name`, `schema_type` (`openapi` or `json-schema`), and
+  `document`; `description` is optional.
+- `GET /api/v1/schemas` lists latest versions (supports `offset` and `limit`).
+- `GET /api/v1/schemas/{name}` fetches the latest document.
+- `GET /api/v1/schemas/{name}/versions` lists versions newest first.
+- `GET /api/v1/schemas/{name}/versions/{version}` fetches one immutable version.
 
 ## Quality checks
 
-```bash
-pytest
-ruff check .
-mypy app
+```powershell
+python -m pytest
+python -m ruff check .
+python -m mypy app
 ```

@@ -1,0 +1,39 @@
+"""Request and response models for the schema registry."""
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SchemaType = Literal["openapi", "json-schema"]
+
+
+class SchemaRegistration(BaseModel):
+    """A schema document to register as the next immutable version."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    schema_type: SchemaType
+    description: str | None = Field(default=None, max_length=500)
+    document: dict[str, Any]
+
+
+class SchemaVersionSummary(BaseModel):
+    """Metadata for a registered schema version."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    version: int
+    schema_type: SchemaType
+    description: str | None
+    created_at: datetime
+
+
+class SchemaVersionRead(SchemaVersionSummary):
+    """Metadata and content for a registered schema version."""
+
+    document: dict[str, Any]

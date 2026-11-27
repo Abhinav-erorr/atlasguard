@@ -1,27 +1,24 @@
 """Health endpoint tests."""
 
-from fastapi.testclient import TestClient
-
-from app.main import app
-
-client = TestClient(app)
+from httpx import AsyncClient
 
 
-def test_health_returns_ok() -> None:
-    response = client.get("/health")
+async def test_health_returns_ok(client: AsyncClient) -> None:
+    response = await client.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
-def test_versioned_health_returns_ok() -> None:
-    response = client.get("/api/v1/health")
+async def test_versioned_health_returns_ok(client: AsyncClient) -> None:
+    response = await client.get("/api/v1/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
-def test_not_found_uses_structured_error() -> None:
-    response = client.get("/missing")
+
+async def test_not_found_uses_structured_error(client: AsyncClient) -> None:
+    response = await client.get("/missing")
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "HTTP_ERROR"

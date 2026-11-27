@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "AtlasGuard"
     environment: str = "development"
     debug: bool = False
+    database_url: str
 
     model_config = SettingsConfigDict(
         env_prefix="ATLASGUARD_",

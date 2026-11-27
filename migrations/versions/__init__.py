@@ -1,0 +1,1 @@
+"""Schema registry migration versions."""
