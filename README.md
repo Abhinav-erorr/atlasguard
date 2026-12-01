@@ -9,9 +9,11 @@ understand downstream effects of changes, and use AI to explain those changes.
 **Implemented:** a Python 3.12 FastAPI foundation and a PostgreSQL-backed schema
 registry that validates and versions OpenAPI and JSON Schema documents.
 
-**Planned:** schema diffing, lineage graphs, change-impact analysis, and AI-
-generated explanations. AI capabilities and the broader impact-analysis
-workflow are not implemented yet.
+**Implemented:** a deterministic field-level diff for registered OpenAPI and
+JSON Schema versions, with compatibility and severity assessments.
+
+**Planned:** lineage graphs, broader change-impact analysis, and AI-generated
+explanations. AI capabilities and lineage are not implemented yet.
 
 ## Local setup
 
@@ -44,6 +46,12 @@ The service is available at `http://127.0.0.1:8000`. Health checks are at
 - `GET /api/v1/schemas/{name}` fetches the latest document.
 - `GET /api/v1/schemas/{name}/versions` lists versions newest first.
 - `GET /api/v1/schemas/{name}/versions/{version}` fetches one immutable version.
+- `GET /api/v1/schemas/{name}/diff?from_version=1&to_version=2` returns
+  field-level changes with JSON Pointer paths, compatibility, and severity.
+
+Diffs label known contract-tightening changes (such as adding required fields,
+removing properties, and changing types) as breaking. Changes the rules cannot
+classify confidently are marked for review.
 
 ## Quality checks
 

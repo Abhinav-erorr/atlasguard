@@ -8,7 +8,14 @@ from openapi_spec_validator.exceptions import OpenAPISpecValidatorError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db_session
-from app.schemas.registry import SchemaRegistration, SchemaVersionRead, SchemaVersionSummary
+from app.schemas.registry import (
+    SchemaDiffRead,
+    SchemaRegistration,
+    SchemaType,
+    SchemaVersionRead,
+    SchemaVersionSummary,
+)
+from app.services.schema_diff import diff_schema_documents
 from app.services.schemas import (
     get_schema_version,
     list_latest_schemas,
@@ -72,6 +79,41 @@ async def get_schema_version_detail(
     if record is None:
         raise HTTPException(status_code=404, detail="Schema version not found.")
     return SchemaVersionRead.model_validate(record)
+
+
+@router.get("/{name}/diff", response_model=SchemaDiffRead)
+async def get_schema_diff(
+    name: str,
+    session: DatabaseSession,
+    from_version: Annotated[int, Query(ge=1)],
+    to_version: Annotated[int, Query(ge=1)],
+) -> SchemaDiffRead:
+    """Compare two registered schema versions."""
+
+    before = await get_schema_version(session, name, from_version)
+    after = await get_schema_version(session, name, to_version)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="Schema version not found.")
+    if before.schema_type != after.schema_type:
+        raise HTTPException(
+            status_code=422,
+            detail="Schema versions must use the same schema type.",
+        )
+    schema_type: SchemaType
+    if before.schema_type == "openapi":
+        schema_type = "openapi"
+    elif before.schema_type == "json-schema":
+        schema_type = "json-schema"
+    else:
+        raise HTTPException(status_code=500, detail="Stored schema type is invalid.")
+    return diff_schema_documents(
+        name=name,
+        schema_type=schema_type,
+        from_version=from_version,
+        to_version=to_version,
+        before=before.document,
+        after=after.document,
+    )
 
 
 @router.get("/{name}", response_model=SchemaVersionRead)

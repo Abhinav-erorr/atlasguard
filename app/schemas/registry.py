@@ -7,6 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 SchemaType = Literal["openapi", "json-schema"]
+Compatibility = Literal["breaking", "non-breaking", "review"]
+ChangeKind = Literal["added", "removed", "modified"]
+Severity = Literal["high", "medium", "low", "info"]
 
 
 class SchemaRegistration(BaseModel):
@@ -37,3 +40,26 @@ class SchemaVersionRead(SchemaVersionSummary):
     """Metadata and content for a registered schema version."""
 
     document: dict[str, Any]
+
+
+class SchemaChange(BaseModel):
+    """A field-level difference between two schema documents."""
+
+    path: str
+    change: ChangeKind
+    compatibility: Compatibility
+    severity: Severity
+    before: Any = None
+    after: Any = None
+
+
+class SchemaDiffRead(BaseModel):
+    """A deterministic schema comparison and its aggregate assessment."""
+
+    name: str
+    schema_type: SchemaType
+    from_version: int
+    to_version: int
+    compatibility: Compatibility
+    severity: Severity
+    changes: list[SchemaChange]
