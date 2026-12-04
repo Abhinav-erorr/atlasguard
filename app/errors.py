@@ -1,10 +1,13 @@
 """Structured application errors and exception handlers."""
 
+import logging
 from uuid import uuid4
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger(__name__)
 
 
 def _error_response(
@@ -66,7 +69,10 @@ async def unhandled_exception_handler(
 ) -> JSONResponse:
     """Return a safe response for unexpected exceptions."""
 
-    del exc
+    logger.error(
+        "Unhandled application error",
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
     return _error_response(
         status_code=500,
         code="INTERNAL_SERVER_ERROR",

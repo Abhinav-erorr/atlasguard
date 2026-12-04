@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Invoice",
+  "type": "object",
+  "properties": {
+    "customer_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "total": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": ["customer_id", "total"],
+  "additionalProperties": false
+}

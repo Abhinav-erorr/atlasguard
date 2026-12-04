@@ -7,7 +7,9 @@ from jsonschema.exceptions import SchemaError
 from openapi_spec_validator.exceptions import OpenAPISpecValidatorError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_db_session
+from app.schemas.lineage import ExplainRequest, ExplanationRead, ImpactAnalysis
 from app.schemas.registry import (
     SchemaDiffRead,
     SchemaRegistration,
@@ -15,6 +17,8 @@ from app.schemas.registry import (
     SchemaVersionRead,
     SchemaVersionSummary,
 )
+from app.services.explanations import AIProviderError, explain_impact
+from app.services.impact import analyze_impact
 from app.services.schema_diff import diff_schema_documents
 from app.services.schemas import (
     get_schema_version,
@@ -37,7 +41,7 @@ async def create_schema(
 
     try:
         validate_schema_document(registration.schema_type, registration.document)
-    except (OpenAPISpecValidatorError, SchemaError) as exc:
+    except (OpenAPISpecValidatorError, SchemaError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Schema document is invalid.") from exc
     return SchemaVersionRead.model_validate(await register_schema(session, registration))
 
@@ -114,6 +118,86 @@ async def get_schema_diff(
         before=before.document,
         after=after.document,
     )
+
+
+@router.get("/{name}/impact", response_model=ImpactAnalysis)
+async def get_schema_impact(
+    name: str,
+    session: DatabaseSession,
+    from_version: Annotated[int, Query(ge=1)],
+    to_version: Annotated[int, Query(ge=1)],
+) -> ImpactAnalysis:
+    """Assess downstream contracts affected by a registered schema change."""
+
+    before = await get_schema_version(session, name, from_version)
+    after = await get_schema_version(session, name, to_version)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="Schema version not found.")
+    if before.schema_type != after.schema_type:
+        raise HTTPException(
+            status_code=422,
+            detail="Schema versions must use the same schema type.",
+        )
+    schema_type: SchemaType
+    if before.schema_type == "openapi":
+        schema_type = "openapi"
+    elif before.schema_type == "json-schema":
+        schema_type = "json-schema"
+    else:
+        raise HTTPException(status_code=500, detail="Stored schema type is invalid.")
+    return await analyze_impact(
+        session,
+        name=name,
+        schema_type=schema_type,
+        from_version=from_version,
+        to_version=to_version,
+        before=before.document,
+        after=after.document,
+    )
+
+
+@router.post("/{name}/explain", response_model=ExplanationRead)
+async def explain_schema_change(
+    name: str,
+    request: ExplainRequest,
+    session: DatabaseSession,
+) -> ExplanationRead:
+    """Explain a change using cited evidence, or return a deterministic fallback."""
+
+    before = await get_schema_version(session, name, request.from_version)
+    after = await get_schema_version(session, name, request.to_version)
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="Schema version not found.")
+    if before.schema_type != after.schema_type:
+        raise HTTPException(
+            status_code=422,
+            detail="Schema versions must use the same schema type.",
+        )
+    schema_type: SchemaType
+    if before.schema_type == "openapi":
+        schema_type = "openapi"
+    elif before.schema_type == "json-schema":
+        schema_type = "json-schema"
+    else:
+        raise HTTPException(status_code=500, detail="Stored schema type is invalid.")
+    analysis = await analyze_impact(
+        session,
+        name=name,
+        schema_type=schema_type,
+        from_version=request.from_version,
+        to_version=request.to_version,
+        before=before.document,
+        after=after.document,
+    )
+    settings = get_settings()
+    try:
+        return await explain_impact(analysis, settings)
+    except AIProviderError as exc:
+        status_code = 503 if settings.ai_partially_configured else 502
+        raise HTTPException(
+            status_code=status_code,
+            detail="AI explanation is unavailable; deterministic impact results remain available.",
+        ) from exc
 
 
 @router.get("/{name}", response_model=SchemaVersionRead)

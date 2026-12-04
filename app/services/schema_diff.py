@@ -76,10 +76,14 @@ def _classify(
         is_required = after is True
         return ("breaking", "high") if is_required and not was_required else ("non-breaking", "low")
     if parent == "enum":
-        return "review", "medium"
+        return ("non-breaking", "low") if kind == "added" else ("breaking", "high")
 
     if kind == "added":
-        if field in {"enum", "const"}:
+        if field == "const":
+            return "breaking", "high"
+        if field == "format":
+            return "review", "medium"
+        if field == "enum":
             return "review", "medium"
         if field == "required" and after is True:
             return "breaking", "high"
@@ -88,7 +92,7 @@ def _classify(
         if field in {"additionalProperties", "nullable"} and after is False:
             return "breaking", "high"
         if field in {"maximum", "exclusiveMaximum", "maxLength", "maxItems", "maxProperties"}:
-            return "non-breaking", "low"
+            return "breaking", "high"
         if parent == "properties":
             return "non-breaking", "low"
         if parent == "paths" or (
@@ -101,14 +105,16 @@ def _classify(
         if field in {"minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties"}:
             return "non-breaking", "low"
         if field in {"maximum", "exclusiveMaximum", "maxLength", "maxItems", "maxProperties"}:
-            return "breaking", "high"
+            return "non-breaking", "low"
+        if field in {"format", "const"}:
+            return "non-breaking", "low"
         if field == "additionalProperties" and before is False:
             return "non-breaking", "low"
         if field == "enum":
             return "review", "medium"
         return "breaking", "high"
 
-    if field == "type":
+    if field in {"type", "const"}:
         return "breaking", "high"
     if field in {"minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties"}:
         if isinstance(before, (int, float)) and isinstance(after, (int, float)):
@@ -171,22 +177,20 @@ def _compare(
     if isinstance(before, list) and isinstance(after, list):
         field = path.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
         if field in _SET_FIELDS:
-            before_items = {_canonical(item): item for item in before}
-            after_items = {_canonical(item): item for item in after}
+            before_items = {_canonical(item): (index, item) for index, item in enumerate(before)}
+            after_items = {_canonical(item): (index, item) for index, item in enumerate(after)}
             for item_key in sorted(before_items.keys() - after_items.keys()):
-                item = before_items[item_key]
-                _append_change(changes, _child_path(path, str(item)), "removed", before=item)
+                index, item = before_items[item_key]
+                _append_change(changes, _child_path(path, str(index)), "removed", before=item)
             for item_key in sorted(after_items.keys() - before_items.keys()):
-                item = after_items[item_key]
-                _append_change(changes, _child_path(path, str(item)), "added", after=item)
+                index, item = after_items[item_key]
+                _append_change(changes, _child_path(path, str(index)), "added", after=item)
             return
-        if before != after or (
-            isinstance(before, bool) != isinstance(after, bool)
-        ):
+        if before != after:
             _append_change(changes, path, "modified", before=before, after=after)
         return
 
-    if before != after:
+    if before != after or type(before) is not type(after):
         _append_change(changes, path, "modified", before=before, after=after)
 
 

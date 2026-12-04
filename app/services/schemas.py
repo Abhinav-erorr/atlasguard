@@ -13,9 +13,26 @@ from app.models.schema import SchemaCounter, SchemaVersion
 from app.schemas.registry import SchemaRegistration, SchemaType
 
 
+def _validate_local_references(value: Any) -> None:
+    """Prevent schema validation from resolving remote references."""
+
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, dict):
+            for reference_key in ("$ref", "$dynamicRef", "$recursiveRef"):
+                reference = current.get(reference_key)
+                if isinstance(reference, str) and not reference.startswith("#"):
+                    raise ValueError("External schema references are not supported.")
+            pending.extend(current.values())
+        elif isinstance(current, list):
+            pending.extend(current)
+
+
 def validate_schema_document(schema_type: SchemaType, document: dict[str, Any]) -> None:
     """Reject documents that do not conform to their declared schema format."""
 
+    _validate_local_references(document)
     if schema_type == "openapi":
         validate_openapi(document)
         return

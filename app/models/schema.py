@@ -49,3 +49,40 @@ class SchemaVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class LineageEdge(Base):
+    """A directed dependency between two registered schema assets."""
+
+    __tablename__ = "lineage_edges"
+    __table_args__ = (
+        UniqueConstraint(
+            "upstream_name",
+            "downstream_name",
+            name="uq_lineage_edges_upstream_downstream",
+        ),
+        CheckConstraint(
+            "upstream_name <> downstream_name",
+            name="ck_lineage_edges_distinct_schemas",
+        ),
+        CheckConstraint(
+            "(upstream_field IS NULL) = (downstream_field IS NULL)",
+            name="ck_lineage_edges_paired_field_mapping",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    upstream_name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    downstream_name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    upstream_field: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    downstream_field: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    relationship: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        default="depends_on",
+        server_default="depends_on",
+    )
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

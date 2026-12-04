@@ -21,8 +21,10 @@ from app.errors import (
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Dispose of the database connection pool when the app shuts down."""
 
-    yield
-    await engine.dispose()
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 def create_app() -> FastAPI:
@@ -32,7 +34,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         debug=settings.debug,
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
     )
     application.add_exception_handler(StarletteHTTPException, http_exception_handler)

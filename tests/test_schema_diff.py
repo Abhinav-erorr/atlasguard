@@ -40,7 +40,7 @@ async def test_diff_reports_field_changes_and_compatibility(client: AsyncClient)
     assert [(change["path"], change["change"]) for change in result["changes"]] == [
         ("/properties/display~1name", "added"),
         ("/properties/id/type", "modified"),
-        ("/required/display~1name", "added"),
+        ("/required/1", "added"),
     ]
     assert result["changes"][0]["compatibility"] == "non-breaking"
     assert result["changes"][1]["compatibility"] == "breaking"
@@ -145,3 +145,41 @@ def test_diff_order_is_independent_of_document_key_order() -> None:
         "/properties/a/type",
         "/properties/z/type",
     ]
+
+
+def test_diff_classifies_constraint_and_enum_changes() -> None:
+    result = diff_schema_documents(
+        name="constraints",
+        schema_type="json-schema",
+        from_version=1,
+        to_version=2,
+        before={"maximum": 10, "enum": ["small", "medium"]},
+        after={"maximum": 5, "enum": ["small"]},
+    )
+
+    changes = {change.path: change for change in result.changes}
+    assert changes["/maximum"].compatibility == "breaking"
+    assert changes["/enum/1"].compatibility == "breaking"
+    assert result.compatibility == "breaking"
+
+
+def test_set_like_schema_arrays_ignore_order_and_use_pointer_indexes() -> None:
+    unchanged = diff_schema_documents(
+        name="set-order",
+        schema_type="json-schema",
+        from_version=1,
+        to_version=2,
+        before={"required": ["id", "name"]},
+        after={"required": ["name", "id"]},
+    )
+    changed = diff_schema_documents(
+        name="set-change",
+        schema_type="json-schema",
+        from_version=1,
+        to_version=2,
+        before={"required": ["id"]},
+        after={"required": ["id", "email"]},
+    )
+
+    assert unchanged.changes == []
+    assert changed.changes[0].path == "/required/1"

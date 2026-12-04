@@ -1,6 +1,10 @@
 """Schema registration and versioning tests."""
 
+import pytest
 from httpx import AsyncClient
+from pydantic import ValidationError
+
+from app.schemas.registry import SchemaRegistration
 
 JSON_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -78,3 +82,38 @@ async def test_rejects_invalid_openapi_documents(client: AsyncClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+async def test_rejects_external_schema_references(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/schemas",
+        json={
+            "name": "external-ref",
+            "schema_type": "json-schema",
+            "document": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$ref": "https://example.test/untrusted-schema.json",
+            },
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["message"] == "Schema document is invalid."
+
+
+def test_schema_registration_rejects_documents_over_one_megabyte() -> None:
+    with pytest.raises(ValidationError, match="1 MB or smaller"):
+        SchemaRegistration(
+            name="large",
+            schema_type="json-schema",
+            document={"description": "x" * 1_000_001},
+        )
+
+
+def test_schema_registration_rejects_non_finite_numbers() -> None:
+    with pytest.raises(ValidationError, match="finite JSON numbers"):
+        SchemaRegistration(
+            name="not-finite",
+            schema_type="json-schema",
+            document={"minimum": float("nan")},
+        )

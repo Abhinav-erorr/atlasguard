@@ -1,10 +1,11 @@
 """Request and response models for the schema registry."""
 
+import json
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SchemaType = Literal["openapi", "json-schema"]
 Compatibility = Literal["breaking", "non-breaking", "review"]
@@ -21,6 +22,17 @@ class SchemaRegistration(BaseModel):
     schema_type: SchemaType
     description: str | None = Field(default=None, max_length=500)
     document: dict[str, Any]
+
+    @field_validator("document")
+    @classmethod
+    def limit_document_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        except ValueError as exc:
+            raise ValueError("Schema documents must contain only finite JSON numbers.") from exc
+        if len(encoded) > 1_000_000:
+            raise ValueError("Schema documents must be 1 MB or smaller.")
+        return value
 
 
 class SchemaVersionSummary(BaseModel):

@@ -1,62 +1,164 @@
 # AtlasGuard
 
-AtlasGuard is an AI-powered data-contract and change-impact platform in
-development. It aims to help teams register and evolve API and data contracts,
-understand downstream effects of changes, and use AI to explain those changes.
+AtlasGuard is an AI-powered data-contract and change-impact platform. It
+registers versioned OpenAPI and JSON Schema contracts, compares changes,
+connects explicitly registered lineage, and traces breaking changes to
+downstream contracts. An optional OpenAI-compatible provider can explain
+analysis results with evidence citations.
 
-## Project status
+## What works today
 
-**Implemented:** a Python 3.12 FastAPI foundation and a PostgreSQL-backed schema
-registry that validates and versions OpenAPI and JSON Schema documents.
+- Validated, immutable OpenAPI and JSON Schema versions stored in PostgreSQL.
+- Deterministic field-level schema diffs with compatibility and severity
+  assessments.
+- Directed lineage registration, optional JSON Pointer field mappings, and
+  transitive lineage queries.
+- Impact analysis that follows mapped fields and returns the source diff
+  evidence IDs behind every impacted schema.
+- Evidence-cited AI explanations when configured; without a provider, the API
+  returns a deterministic explanation and remains fully usable.
+- Alembic migrations, an isolated SQLite-backed test suite, Docker Compose, and
+  a sample end-to-end demo.
 
-**Implemented:** a deterministic field-level diff for registered OpenAPI and
-JSON Schema versions, with compatibility and severity assessments.
+This is a small portfolio project, not a hosted production service. Compatibility
+results are deterministic heuristics, not a formal guarantee for every OpenAPI
+or JSON Schema consumer. AI-generated prose should be reviewed; it is constrained
+to cite analysis evidence but is not itself a compatibility authority. External
+`$ref` schema documents are intentionally rejected, schema documents are limited
+to 1 MB, and lineage is explicitly registered rather than inferred. There is no
+authentication or tenant isolation; keep the API on a trusted network rather
+than exposing it publicly. When AI is configured, schema-change evidence is sent
+to that provider.
 
-**Planned:** lineage graphs, broader change-impact analysis, and AI-generated
-explanations. AI capabilities and lineage are not implemented yet.
+## Run the full demo with Docker
 
-## Local setup
+Requires Docker with Compose. The local Compose database credentials are for
+development only.
 
-Create a virtual environment and install development dependencies:
+```bash
+docker compose up --build
+```
 
-```powershell
+In another terminal, install the HTTP client if it is not already available and
+run the sample workflow:
+
+```bash
+python -m pip install httpx
+python examples/demo.py
+```
+
+The demo creates two customer schema versions and an invoice contract, links
+the customer ID to the invoice customer ID, then prints the diff, lineage,
+impact, and explanation responses. It uses unique asset names on each run.
+OpenAPI docs are available at <http://localhost:8000/docs>. Stop the services
+with `docker compose down`; add `-v` only when you want to delete the local
+development database volume.
+
+## Run locally
+
+Requires Python 3.12 and PostgreSQL 16 or compatible. Create a virtual
+environment, install the project, configure the database, and apply migrations:
+
+```bash
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+# Activate .venv using the command for your shell.
 python -m pip install -e ".[dev]"
 ```
 
-Start PostgreSQL and configure its async SQLAlchemy URL (or set it in `.env`):
+Copy `.env.example` to `.env`, set `ATLASGUARD_DATABASE_URL`, then run:
 
-```powershell
-$env:ATLASGUARD_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/atlasguard"
+```bash
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The service is available at `http://127.0.0.1:8000`. Health checks are at
-`/health` and `/api/v1/health`.
+For local development without PostgreSQL, the tests use an isolated in-memory
+SQLite database. Production and normal local service configuration require an
+explicit `ATLASGUARD_DATABASE_URL`.
 
-## Schema registry API
+## API workflow
 
-- `POST /api/v1/schemas` validates a document and creates its next version. The
-  request includes `name`, `schema_type` (`openapi` or `json-schema`), and
-  `document`; `description` is optional.
-- `GET /api/v1/schemas` lists latest versions (supports `offset` and `limit`).
-- `GET /api/v1/schemas/{name}` fetches the latest document.
-- `GET /api/v1/schemas/{name}/versions` lists versions newest first.
-- `GET /api/v1/schemas/{name}/versions/{version}` fetches one immutable version.
-- `GET /api/v1/schemas/{name}/diff?from_version=1&to_version=2` returns
-  field-level changes with JSON Pointer paths, compatibility, and severity.
+All routes are under `/api/v1`; the service also exposes `/health` and
+`/api/v1/health`.
 
-Diffs label known contract-tightening changes (such as adding required fields,
-removing properties, and changing types) as breaking. Changes the rules cannot
-classify confidently are marked for review.
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/schemas` | Validate a document and register its next version |
+| `GET` | `/api/v1/schemas` | List latest versions (`offset`, `limit`) |
+| `GET` | `/api/v1/schemas/{name}` | Fetch the latest version and document |
+| `GET` | `/api/v1/schemas/{name}/versions` | List versions newest first |
+| `GET` | `/api/v1/schemas/{name}/versions/{version}` | Fetch one immutable version |
+| `GET` | `/api/v1/schemas/{name}/diff?from_version=1&to_version=2` | Compare two versions |
+| `POST` | `/api/v1/lineage` | Register a directed dependency |
+| `GET` | `/api/v1/lineage/{schema_name}` | List transitive downstream lineage |
+| `GET` | `/api/v1/schemas/{name}/impact?from_version=1&to_version=2` | Trace diff evidence through lineage |
+| `POST` | `/api/v1/schemas/{name}/explain` | Explain an impact analysis |
 
-## Quality checks
+Register a JSON Schema contract (use `"openapi"` for an OpenAPI document):
 
-```powershell
+```bash
+curl -X POST http://localhost:8000/api/v1/schemas \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "customers",
+    "schema_type": "json-schema",
+    "document": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {"id": {"type": "string"}},
+      "required": ["id"]
+    }
+  }'
+```
+
+Register the next version with the same name. To link a field to a downstream
+contract, register both schemas and create an edge:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/lineage \
+  -H "Content-Type: application/json" \
+  -d '{
+    "upstream_name": "customers",
+    "downstream_name": "invoices",
+    "upstream_field": "/properties/id",
+    "downstream_field": "/properties/customer_id",
+    "relationship": "consumes",
+    "description": "Invoice customer_id is sourced from Customer id."
+  }'
+```
+
+Field mappings must provide both valid JSON Pointer paths or neither; paths are
+checked against the latest registered documents when the edge is created. Impact
+results contain `lineage_path` and evidence IDs that refer to the source change
+details in the same response. `affected_fields` is populated only where every
+traversed edge has a matching field mapping; `field_mapping_complete` is false
+when the dependency is known but downstream fields cannot be precisely identified.
+Changes outside mapped upstream paths do not propagate over a mapped edge.
+
+## Optional AI explanations
+
+Leave AI settings unset to receive deterministic explanations without any
+external network call. For an OpenAI-compatible chat-completions service, set
+`ATLASGUARD_AI_BASE_URL`, `ATLASGUARD_AI_API_KEY`, and `ATLASGUARD_AI_MODEL`.
+The URL is the API base, such as `https://api.openai.com/v1`; the service appends
+`/chat/completions`. `ATLASGUARD_AI_TIMEOUT_SECONDS` defaults to 20. Remote
+providers must use HTTPS; HTTP is allowed only for local development hosts.
+Incomplete settings produce a clear unavailable response rather than silently
+pretending AI ran. Provider failures do not affect schema registration, diffs,
+or impact analysis.
+
+The explanation request body is `{"from_version": 1, "to_version": 2}`.
+Configured responses are accepted only in the expected structured format and
+both the summary and every finding must cite evidence IDs returned by
+deterministic analysis.
+
+## Development checks
+
+```bash
 python -m pytest
 python -m ruff check .
 python -m mypy app
 ```
+
+GitHub Actions runs the same test, lint, and type-check commands on pushes and
+pull requests.
