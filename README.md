@@ -47,12 +47,14 @@ python -m pip install httpx
 python examples/demo.py
 ```
 
-The demo creates two customer schema versions and an invoice contract, links
-the customer ID to the invoice customer ID, then prints the diff, lineage,
-impact, and explanation responses. It uses unique asset names on each run.
-OpenAPI docs are available at <http://localhost:8000/docs>. Stop the services
-with `docker compose down`; add `-v` only when you want to delete the local
-development database volume.
+Open <http://localhost:8000> for the guided browser walkthrough. Click **Run
+the guided demo** to register sample customer and invoice contracts, link the
+customer ID to the invoice customer ID, and see the breaking change and its
+downstream impact explained on screen. The demo creates unique asset names on
+each run. The same workflow can be run in the terminal with `python
+examples/demo.py`. OpenAPI docs are available at <http://localhost:8000/docs>.
+Stop the services with `docker compose down`; add `-v` only when you want to
+delete the local development database volume.
 
 ## Run locally
 
@@ -71,6 +73,9 @@ Copy `.env.example` to `.env`, set `ATLASGUARD_DATABASE_URL`, then run:
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
+
+Open <http://localhost:8000> to use the guided browser walkthrough, or
+<http://localhost:8000/docs> to explore the API.
 
 For local development without PostgreSQL, the tests use an isolated in-memory
 SQLite database. Production and normal local service configuration require an

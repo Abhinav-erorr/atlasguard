@@ -10,6 +10,15 @@ async def test_health_returns_ok(client: AsyncClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
+async def test_home_serves_guided_project_walkthrough(client: AsyncClient) -> None:
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Run the guided demo" in response.text
+    assert "downstream" in response.text
+
+
 async def test_versioned_health_returns_ok(client: AsyncClient) -> None:
     response = await client.get("/api/v1/health")
 
