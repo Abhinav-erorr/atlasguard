@@ -3,8 +3,9 @@
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -14,6 +15,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = False
     database_url: str
+    api_key: SecretStr | None = None
     ai_base_url: str | None = None
     ai_api_key: SecretStr | None = None
     ai_model: str | None = None
@@ -26,6 +28,32 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_postgres_url(cls, value: str) -> str:
+        """Accept standard hosted PostgreSQL URLs and adapt them for asyncpg."""
+
+        url = make_url(value)
+        if url.drivername not in {"postgres", "postgresql"}:
+            return value
+        query = dict(url.query)
+        sslmode = query.pop("sslmode", None)
+        query.pop("channel_binding", None)
+        if sslmode is not None:
+            query["ssl"] = sslmode
+        return url.set(
+            drivername="postgresql+asyncpg",
+            query=query,
+        ).render_as_string(hide_password=False)
+
+    @model_validator(mode="after")
+    def require_production_api_key(self) -> "Settings":
+        if self.environment.casefold() == "production" and (
+            self.api_key is None or not self.api_key.get_secret_value()
+        ):
+            raise ValueError("ATLASGUARD_API_KEY is required in production.")
+        return self
 
     @field_validator("ai_base_url")
     @classmethod

@@ -20,15 +20,21 @@ analysis results with evidence citations.
 - Alembic migrations, an isolated SQLite-backed test suite, Docker Compose, and
   a sample end-to-end demo.
 
-This is a small portfolio project, not a hosted production service. Compatibility
-results are deterministic heuristics, not a formal guarantee for every OpenAPI
-or JSON Schema consumer. AI-generated prose should be reviewed; it is constrained
-to cite analysis evidence but is not itself a compatibility authority. External
-`$ref` schema documents are intentionally rejected, schema documents are limited
-to 1 MB, and lineage is explicitly registered rather than inferred. There is no
-authentication or tenant isolation; keep the API on a trusted network rather
-than exposing it publicly. When AI is configured, schema-change evidence is sent
-to that provider.
+This is a small portfolio project, not a production-ready hosted service.
+Compatibility results are deterministic heuristics, not a formal guarantee for
+every OpenAPI or JSON Schema consumer. AI-generated prose should be reviewed; it
+is constrained to cite analysis evidence but is not itself a compatibility
+authority. External `$ref` schema documents are intentionally rejected, schema
+documents are limited to 1 MB, and lineage is explicitly registered rather than
+inferred. Production registry and lineage routes require a shared API key, but
+there are no user accounts or tenant isolation; do not store sensitive contracts
+or treat this as production-grade access control. When AI is configured,
+schema-change evidence is sent to that provider.
+
+The homepage walkthrough is a fixed, read-only sample. In production, the
+contract and lineage APIs require `X-API-Key`; the public demo endpoint exposes
+only the sample analysis. This is a simple portfolio-demo gate, not user
+accounts, roles, or tenant isolation.
 
 ## Run the full demo with Docker
 
@@ -48,13 +54,39 @@ python examples/demo.py
 ```
 
 Open <http://localhost:8000> for the guided browser walkthrough. Click **Run
-the guided demo** to register sample customer and invoice contracts, link the
-customer ID to the invoice customer ID, and see the breaking change and its
-downstream impact explained on screen. The demo creates unique asset names on
-each run. The same workflow can be run in the terminal with `python
-examples/demo.py`. OpenAPI docs are available at <http://localhost:8000/docs>.
-Stop the services with `docker compose down`; add `-v` only when you want to
-delete the local development database volume.
+the guided demo** to see a fixed customer-to-invoice example and its impact.
+This walkthrough is read-only. For the API workflow that actually registers
+sample contracts and lineage, run `python examples/demo.py`; it creates unique
+asset names on each run. OpenAPI docs are available at
+<http://localhost:8000/docs>. Stop the services with `docker compose down`; add
+`-v` only when you want to delete the local development database volume.
+
+## Free portfolio deployment
+
+The repository includes a Render Blueprint for the API and Docker image.
+For a free portfolio instance, pair Render's free web service with a free Neon
+PostgreSQL project rather than Render's free PostgreSQL: Render's free web
+service sleeps after inactivity, and its own free PostgreSQL database expires
+after 30 days. Neon free has monthly compute and storage quotas, so this is for
+a small demo, not production data. See the [Render free plan limitations](https://render.com/docs/free)
+and [Neon's free plan limits](https://neon.com/docs/introduction/plans).
+
+1. Create a Neon project and copy its connection details. In Render, create a
+   new Blueprint from this repository and branch; set the prompted
+   `ATLASGUARD_DATABASE_URL` secret to the standard Neon connection string
+   (including its SSL query parameters). AtlasGuard converts PostgreSQL URLs
+   to its asyncpg driver format. Keep the password private. The Blueprint
+   generates `ATLASGUARD_API_KEY`; save it securely.
+2. Deploy the Blueprint. It builds the Dockerfile, runs database migrations,
+   and starts the web service on Render's assigned port. Wait for `/health` to
+   pass, then open the Render URL and run the read-only sample walkthrough.
+3. Use `X-API-Key: <your key>` for registry and lineage APIs, including the
+   **Authorize** control in `/docs`. The read-only homepage demo needs no key.
+   Do not put the key in browser code or share it publicly.
+
+Render's free service can take time to wake after inactivity. Free plan limits
+and availability change, so confirm current provider terms before relying on
+the deployment.
 
 ## Run locally
 
@@ -98,6 +130,10 @@ All routes are under `/api/v1`; the service also exposes `/health` and
 | `GET` | `/api/v1/lineage/{schema_name}` | List transitive downstream lineage |
 | `GET` | `/api/v1/schemas/{name}/impact?from_version=1&to_version=2` | Trace diff evidence through lineage |
 | `POST` | `/api/v1/schemas/{name}/explain` | Explain an impact analysis |
+| `GET` | `/api/v1/demo` | Return the public, fixed, read-only sample analysis |
+
+In production, schema and lineage routes require the shared `X-API-Key` header.
+The homepage, health checks, API docs, and fixed demo remain public.
 
 Register a JSON Schema contract (use `"openapi"` for an OpenAPI document):
 

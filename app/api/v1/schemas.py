@@ -17,6 +17,7 @@ from app.schemas.registry import (
     SchemaVersionRead,
     SchemaVersionSummary,
 )
+from app.security import require_api_key
 from app.services.explanations import AIProviderError, explain_impact
 from app.services.impact import analyze_impact
 from app.services.schema_diff import diff_schema_documents
@@ -28,7 +29,11 @@ from app.services.schemas import (
     validate_schema_document,
 )
 
-router = APIRouter(prefix="/schemas", tags=["schemas"])
+router = APIRouter(
+    prefix="/schemas",
+    tags=["schemas"],
+    dependencies=[Depends(require_api_key)],
+)
 DatabaseSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 

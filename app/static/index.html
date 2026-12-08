@@ -502,11 +502,11 @@
           <aside class="panel steps-panel">
             <div class="step-row" id="step-1">
               <span class="step-number">1</span>
-              <div><strong>Register two versions</strong><p>Customer ID changes from a UUID string to an integer.</p></div>
+              <div><strong>Compare two versions</strong><p>Customer ID changes from a UUID string to an integer.</p></div>
             </div>
             <div class="step-row" id="step-2">
               <span class="step-number">2</span>
-              <div><strong>Connect the dependency</strong><p>The invoice contract uses the customer ID.</p></div>
+              <div><strong>Follow the dependency</strong><p>The sample invoice contract uses the customer ID.</p></div>
             </div>
             <div class="step-row" id="step-3">
               <span class="step-number">3</span>
@@ -516,7 +516,7 @@
               <span aria-hidden="true">▶</span>
               <span>Run the guided demo</span>
             </button>
-            <p class="tiny-note">Creates new sample records each time. It does not modify existing contracts.</p>
+            <p class="tiny-note">Loads a fixed, read-only sample analysis. It does not create or modify records.</p>
             <div class="error-box" id="demo-error" role="alert" hidden></div>
           </aside>
 
@@ -571,43 +571,6 @@
     </footer>
 
     <script>
-      const customerV1 = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Customer",
-        "type": "object",
-        "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "name": { "type": "string" }
-        },
-        "required": ["id", "name"],
-        "additionalProperties": false
-      };
-
-      const customerV2 = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Customer",
-        "type": "object",
-        "properties": {
-          "id": { "type": "integer" },
-          "name": { "type": "string" },
-          "email": { "type": "string", "format": "email" }
-        },
-        "required": ["id", "name", "email"],
-        "additionalProperties": false
-      };
-
-      const invoiceSchema = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Invoice",
-        "type": "object",
-        "properties": {
-          "customer_id": { "type": "string", "format": "uuid" },
-          "total": { "type": "number", "minimum": 0 }
-        },
-        "required": ["customer_id", "total"],
-        "additionalProperties": false
-      };
-
       const button = document.getElementById("run-demo");
       const placeholder = document.getElementById("placeholder");
       const results = document.getElementById("results");
@@ -624,13 +587,6 @@
           throw new Error(payload?.error?.message || `Request failed (${response.status}).`);
         }
         return payload;
-      }
-
-      async function registerSchema(name, document, description) {
-        return api("/api/v1/schemas", {
-          method: "POST",
-          body: JSON.stringify({ name, schema_type: "json-schema", document, description })
-        });
       }
 
       function setStep(activeNumber, completedThrough) {
@@ -713,37 +669,21 @@
         errorBox.hidden = true;
         results.hidden = true;
         placeholder.hidden = false;
-        placeholder.querySelector("h3").textContent = "Setting up the sample contracts…";
-        placeholder.querySelector("p").textContent = "Registering customer versions and the invoice dependency.";
+        placeholder.querySelector("h3").textContent = "Loading the sample impact report…";
+        placeholder.querySelector("p").textContent = "Comparing customer contract versions and following the invoice dependency.";
         setStep(1, 0);
 
-        const suffix = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`).slice(0, 8);
-        const names = { customer: `customers-demo-${suffix}`, invoice: `invoices-demo-${suffix}` };
         try {
-          await registerSchema(names.customer, customerV1, "Customer contract, version 1.");
-          await registerSchema(names.customer, customerV2, "Customer contract, version 2.");
-          await registerSchema(names.invoice, invoiceSchema, "Invoice contract consumes customer identifiers.");
+          const report = await api("/api/v1/demo");
           setStep(2, 1);
-          await api("/api/v1/lineage", {
-            method: "POST",
-            body: JSON.stringify({
-              upstream_name: names.customer,
-              downstream_name: names.invoice,
-              upstream_field: "/properties/id",
-              downstream_field: "/properties/customer_id",
-              relationship: "consumes",
-              description: "Invoices use the customer ID."
-            })
-          });
           setStep(3, 2);
-          const diff = await api(`/api/v1/schemas/${names.customer}/diff?from_version=1&to_version=2`);
-          const impact = await api(`/api/v1/schemas/${names.customer}/impact?from_version=1&to_version=2`);
-          const explanation = await api(`/api/v1/schemas/${names.customer}/explain`, {
-            method: "POST",
-            body: JSON.stringify({ from_version: 1, to_version: 2 })
-          });
           setStep(0, 3);
-          renderReport(names, diff, impact, explanation);
+          renderReport(
+            { customer: report.customer_schema_name, invoice: report.invoice_schema_name },
+            report.diff,
+            report.impact,
+            report.explanation
+          );
         } catch (error) {
           errorBox.textContent = `${error.message} Check that the API is running and database migrations have been applied.`;
           errorBox.hidden = false;

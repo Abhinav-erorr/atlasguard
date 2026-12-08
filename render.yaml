@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: atlasguard
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ATLASGUARD_ENVIRONMENT
+        value: production
+      - key: ATLASGUARD_API_KEY
+        generateValue: true
+      - key: ATLASGUARD_DATABASE_URL
+        sync: false

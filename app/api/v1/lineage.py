@@ -10,10 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db_session
 from app.models.schema import LineageEdge, SchemaVersion
 from app.schemas.lineage import LineageEdgeCreate, LineageEdgeRead, LineageRead
+from app.security import require_api_key
 from app.services.lineage import json_pointer_exists, list_reachable_lineage
 from app.services.schemas import get_schema_version
 
-router = APIRouter(prefix="/lineage", tags=["lineage"])
+router = APIRouter(
+    prefix="/lineage",
+    tags=["lineage"],
+    dependencies=[Depends(require_api_key)],
+)
 DatabaseSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 

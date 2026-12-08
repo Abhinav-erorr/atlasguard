@@ -7,7 +7,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.registry import ChangeKind, Compatibility, SchemaType, Severity
+from app.schemas.registry import (
+    ChangeKind,
+    Compatibility,
+    SchemaDiffRead,
+    SchemaType,
+    Severity,
+)
 
 
 class LineageEdgeCreate(BaseModel):
@@ -139,3 +145,13 @@ class ExplanationPayload(BaseModel):
     summary: str = Field(min_length=1, max_length=2000)
     summary_evidence_ids: list[str] = Field(min_length=1, max_length=100)
     findings: list[ExplanationFinding] = Field(max_length=30)
+
+
+class DemoRead(BaseModel):
+    """A read-only, deterministic sample analysis for the public walkthrough."""
+
+    customer_schema_name: str
+    invoice_schema_name: str
+    diff: SchemaDiffRead
+    impact: ImpactAnalysis
+    explanation: ExplanationRead

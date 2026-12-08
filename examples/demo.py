@@ -8,6 +8,7 @@ from uuid import uuid4
 import httpx
 
 BASE_URL = os.environ.get("ATLASGUARD_DEMO_URL", "http://127.0.0.1:8000")
+API_KEY = os.environ.get("ATLASGUARD_API_KEY")
 EXAMPLES = Path(__file__).parent
 
 
@@ -19,7 +20,8 @@ def main() -> None:
     suffix = uuid4().hex[:8]
     customers = f"customers-{suffix}"
     invoices = f"invoices-{suffix}"
-    with httpx.Client(base_url=BASE_URL, timeout=15) as client:
+    headers = {"X-API-Key": API_KEY} if API_KEY else {}
+    with httpx.Client(base_url=BASE_URL, timeout=15, headers=headers) as client:
         for filename in ("customer-v1.json", "customer-v2.json"):
             response = client.post(
                 "/api/v1/schemas",

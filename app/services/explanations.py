@@ -19,7 +19,11 @@ class AIProviderError(Exception):
     """A configured AI provider failed or returned ungrounded output."""
 
 
-def _fallback_explanation(analysis: ImpactAnalysis, *, configured: bool) -> ExplanationRead:
+def deterministic_explanation(
+    analysis: ImpactAnalysis,
+    *,
+    configured: bool = False,
+) -> ExplanationRead:
     if not analysis.evidence:
         summary = "No schema changes were detected between these versions."
         summary_evidence_ids: list[str] = []
@@ -88,7 +92,7 @@ async def explain_impact(
     if settings.ai_partially_configured:
         raise AIProviderError("AI provider configuration is incomplete.")
     if not settings.ai_configured:
-        return _fallback_explanation(analysis, configured=False)
+        return deterministic_explanation(analysis)
     if settings.ai_base_url is None or settings.ai_api_key is None or settings.ai_model is None:
         raise AIProviderError("AI provider configuration is incomplete.")
     if not analysis.evidence:

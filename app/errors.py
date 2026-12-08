@@ -1,6 +1,7 @@
 """Structured application errors and exception handlers."""
 
 import logging
+from collections.abc import Mapping
 from uuid import uuid4
 
 from fastapi import Request
@@ -16,8 +17,11 @@ def _error_response(
     code: str,
     message: str,
     request: Request,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    response_headers = dict(headers or {})
+    response_headers["X-Request-ID"] = request_id
     return JSONResponse(
         status_code=status_code,
         content={
@@ -27,7 +31,7 @@ def _error_response(
                 "request_id": request_id,
             }
         },
-        headers={"X-Request-ID": request_id},
+        headers=response_headers,
     )
 
 
@@ -45,6 +49,7 @@ async def http_exception_handler(
         code="HTTP_ERROR",
         message=detail,
         request=request,
+        headers=exc.headers,
     )
 
 
