@@ -10,4 +10,12 @@ services:
       - key: ATLASGUARD_API_KEY
         generateValue: true
       - key: ATLASGUARD_DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: atlasguard-db
+          property: connectionString
+
+databases:
+  - name: atlasguard-db
+    databaseName: atlasguard
+    user: atlasguard
+    plan: free

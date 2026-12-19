@@ -63,30 +63,26 @@ asset names on each run. OpenAPI docs are available at
 
 ## Free portfolio deployment
 
-The repository includes a Render Blueprint for the API and Docker image.
-For a free portfolio instance, pair Render's free web service with a free Neon
-PostgreSQL project rather than Render's free PostgreSQL: Render's free web
-service sleeps after inactivity, and its own free PostgreSQL database expires
-after 30 days. Neon free has monthly compute and storage quotas, so this is for
-a small demo, not production data. See the [Render free plan limitations](https://render.com/docs/free)
-and [Neon's free plan limits](https://neon.com/docs/introduction/plans).
+The repository includes a Render Blueprint for the API and database. For the
+simplest free portfolio demo, the Blueprint creates both a Render free web
+service and a free Render Postgres database, and connects them automatically;
+you do not need to copy database credentials. It also generates a private API
+key for registry and lineage access.
 
-1. Create a Neon project and copy its connection details. In Render, create a
-   new Blueprint from this repository and branch; set the prompted
-   `ATLASGUARD_DATABASE_URL` secret to the standard Neon connection string
-   (including its SSL query parameters). AtlasGuard converts PostgreSQL URLs
-   to its asyncpg driver format. Keep the password private. The Blueprint
-   generates `ATLASGUARD_API_KEY`; save it securely.
-2. Deploy the Blueprint. It builds the Dockerfile, runs database migrations,
-   and starts the web service on Render's assigned port. Wait for `/health` to
-   pass, then open the Render URL and run the read-only sample walkthrough.
-3. Use `X-API-Key: <your key>` for registry and lineage APIs, including the
-   **Authorize** control in `/docs`. The read-only homepage demo needs no key.
-   Do not put the key in browser code or share it publicly.
+1. In Render, create a Blueprint from `Abhinav-erorr/atlasguard` on the `main`
+   branch and review the listed free resources.
+2. Deploy the Blueprint. It builds the app, creates its database, runs
+   migrations, and starts the service. When healthy, open its `onrender.com`
+   URL and run the read-only sample walkthrough.
+3. Keep the generated `ATLASGUARD_API_KEY` private. Use it in the **Authorize**
+   control in `/docs` when working with registry and lineage APIs.
 
-Render's free service can take time to wake after inactivity. Free plan limits
-and availability change, so confirm current provider terms before relying on
-the deployment.
+Important free-tier limits: the web service sleeps after inactivity, and
+Render's free PostgreSQL database expires after 30 days. This is for a
+temporary portfolio demo, not long-term or production data. See the
+[Render free plan limitations](https://render.com/docs/free). If you need
+longer-lived data, choose a managed PostgreSQL provider with a suitable free
+plan and configure its connection URL as a secret instead.
 
 ## Run locally
 
