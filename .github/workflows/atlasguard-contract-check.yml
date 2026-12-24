@@ -1,0 +1,29 @@
+name: AtlasGuard contract check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contract-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install httpx
+      - name: Check a base/head schema pair
+        env:
+          ATLASGUARD_API_KEY: ${{ secrets.ATLASGUARD_API_KEY }}
+        run: |
+          if [ -f examples/customer-v1.json ] && [ -f examples/customer-v2.json ]; then
+            python examples/atlasguard_ci_check.py \
+              --base examples/customer-v1.json \
+              --head examples/customer-v2.json \
+              --name customer \
+              --api-key "${ATLASGUARD_API_KEY:-}"
+          fi

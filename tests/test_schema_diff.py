@@ -5,6 +5,30 @@ from httpx import AsyncClient
 from app.services.schema_diff import diff_schema_documents
 
 
+async def test_ci_check_reports_breaking_change_without_persisting(
+    client: AsyncClient,
+) -> None:
+    before = {"type": "object", "properties": {"id": {"type": "string"}}}
+    after = {"type": "object", "properties": {"id": {"type": "integer"}}}
+
+    response = await client.post(
+        "/api/v1/schemas/ci/check",
+        json={
+            "name": "customer",
+            "schema_type": "json-schema",
+            "before": before,
+            "after": after,
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["passed"] is False
+    assert result["exit_code"] == 1
+    assert result["diff"]["compatibility"] == "breaking"
+    assert (await client.get("/api/v1/schemas")).json() == []
+
+
 async def test_diff_reports_field_changes_and_compatibility(client: AsyncClient) -> None:
     old_document = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

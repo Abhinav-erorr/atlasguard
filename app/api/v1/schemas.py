@@ -11,6 +11,8 @@ from app.config import get_settings
 from app.db import get_db_session
 from app.schemas.lineage import ExplainRequest, ExplanationRead, ImpactAnalysis
 from app.schemas.registry import (
+    CIChangeCheck,
+    CIChangeResult,
     SchemaDiffRead,
     SchemaRegistration,
     SchemaType,
@@ -35,6 +37,29 @@ router = APIRouter(
     dependencies=[Depends(require_api_key)],
 )
 DatabaseSession = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+@router.post("/ci/check", response_model=CIChangeResult)
+async def check_schema_change_for_ci(check: CIChangeCheck) -> CIChangeResult:
+    """Compare CI-provided documents without registering or mutating versions."""
+
+    try:
+        validate_schema_document(check.schema_type, check.before)
+        validate_schema_document(check.schema_type, check.after)
+    except (OpenAPISpecValidatorError, SchemaError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Schema document is invalid.") from exc
+    diff = diff_schema_documents(
+        name=check.name,
+        schema_type=check.schema_type,
+        from_version=1,
+        to_version=2,
+        before=check.before,
+        after=check.after,
+    )
+    failed = diff.compatibility == "breaking" or (
+        check.fail_on_review and diff.compatibility == "review"
+    )
+    return CIChangeResult(passed=not failed, exit_code=1 if failed else 0, diff=diff)
 
 
 @router.post("", response_model=SchemaVersionRead, status_code=201)

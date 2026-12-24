@@ -127,6 +127,7 @@ All routes are under `/api/v1`; the service also exposes `/health` and
 | `GET` | `/api/v1/schemas/{name}/impact?from_version=1&to_version=2` | Trace diff evidence through lineage |
 | `POST` | `/api/v1/schemas/{name}/explain` | Explain an impact analysis |
 | `GET` | `/api/v1/demo` | Return the public, fixed, read-only sample analysis |
+| `POST` | `/api/v1/schemas/ci/check` | Compare before/after documents in CI without storing them |
 
 In production, schema and lineage routes require the shared `X-API-Key` header.
 The homepage, health checks, API docs, and fixed demo remain public.

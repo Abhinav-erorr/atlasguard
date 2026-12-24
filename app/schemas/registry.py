@@ -75,3 +75,23 @@ class SchemaDiffRead(BaseModel):
     compatibility: Compatibility
     severity: Severity
     changes: list[SchemaChange]
+
+
+class CIChangeCheck(BaseModel):
+    """A before/after pair supplied by CI without creating a schema version."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    schema_type: SchemaType
+    before: dict[str, Any]
+    after: dict[str, Any]
+    fail_on_review: bool = False
+
+
+class CIChangeResult(BaseModel):
+    """CI-friendly result for a contract change."""
+
+    passed: bool
+    exit_code: Literal[0, 1]
+    diff: SchemaDiffRead
